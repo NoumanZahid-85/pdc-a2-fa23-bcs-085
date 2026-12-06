@@ -105,6 +105,14 @@ No images and no model files are stored in this repo. Images stay on Kaggle. Ima
 - `kaggle/kernel-metadata.json`: private script kernel `noumanzahid85/fa23-bcs-085-train`, GPU + internet on, sources = Food-101 + batch dataset + checkpoint dataset.
 - Checked with a local CPU dry run on fake data: first run, retrain, bad batch rows skipped, two batch files rejected.
 
+### 2026-12-06: Benchmark and first training (Phase 5)
+
+- First benchmark (`bench/`, 2 GPUs first, then 1 GPU) gave 2-GPU 11.74 min vs 1-GPU 4.76 min. The 2-GPU epoch was the first to read the images, and a cold read of the Kaggle dataset mount is slow (~100 images/s vs 247 images/s from cache). That result measures the disk, not the GPUs, so it is not used.
+- Fix: `train.py` now reads every needed image once with 64 threads before training (page cache warm-up), so every epoch reads from memory. The benchmark now warms the cache first, then times 1 GPU, then 2 GPUs.
+- First training run (`kaggle kernels push -p kaggle/ --accelerator NvidiaTeslaT4`): GPU count 2 (Tesla T4 x2), 16 epochs, top-1 accuracy **0.8434** on `test.txt`, `train_minutes` 63.2.
+- Checkpoint dataset version 2 uploaded: `model.pt`, `metrics.json`, `train.txt`, `test.txt`. From now on `train.py` takes the retrain path.
+- Windows note: `kaggle datasets version -p <folder>` failed on a path bug in the CLI upload cache. Running it from inside the folder with `-p .` works.
+
 ---
 
 ## Results (filled in later)
@@ -114,7 +122,7 @@ No images and no model files are stored in this repo. Images stay on Kaggle. Ima
 | 1-GPU epoch time | |
 | 2-GPU epoch time | |
 | Speedup | |
-| First training: train_minutes | |
-| First training: total Kaggle run time | |
-| First accuracy (top-1 on test.txt) | |
+| First training: train_minutes | 63.2 min (16 epochs, ~3.95 min per epoch on 2 GPUs) |
+| First training: total Kaggle run time | 75.9 min script time (11.6 min image cache warm-up + 63.2 min training + 1.1 min test evaluation) |
+| First accuracy (top-1 on test.txt) | 0.8434 |
 | Retrain Kaggle run time | |
