@@ -9,6 +9,7 @@ import json
 import os
 import random
 import time
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 import torch
@@ -73,6 +74,15 @@ def read_batch(path, idx, images):
     if not rows:
         raise SystemExit(f'{path.name} has no usable rows')
     return rows
+
+
+def warm_cache(paths):
+    """Read every image once with many threads, so all epochs and the evaluation read from the page cache.
+    Bench: a cold first read of the dataset mount gave 100 images/s, a cached epoch 247 images/s."""
+    t = time.time()
+    with ThreadPoolExecutor(64) as ex:
+        size = sum(ex.map(lambda p: len(p.read_bytes()), paths))
+    print(f'cache warm-up: {len(paths)} images, {size / 1e9:.2f} GB, {(time.time() - t) / 60:.2f} min', flush=True)
 
 
 class Images(torch.utils.data.Dataset):
@@ -163,6 +173,7 @@ def main():
     else:
         print(f'FIRST RUN from ImageNet weights: {len(train_s)} images, {FIRST_EPOCHS} epochs', flush=True)
 
+    warm_cache([p for p, _ in (samples if retrain else train_s) + test_s])
     model.to(DEV)
     net = nn.DataParallel(model) if gpus > 1 else model
     if retrain:
