@@ -19,6 +19,8 @@ COPY app/app.py .
 # 3. Model + metrics (changes on every deployed retrain). Written by Kaggle, downloaded to out/ by Jenkins.
 COPY out/model.pt out/metrics.json ./
 
+# nobody has no home folder; gunicorn writes its control socket under $HOME.
+ENV HOME=/tmp
 USER nobody
 EXPOSE 8000
 CMD ["gunicorn", "--bind", "0.0.0.0:8000", "--workers", "1", "--threads", "2", "--timeout", "120", "app:app"]
