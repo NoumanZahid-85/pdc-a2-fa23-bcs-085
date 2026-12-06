@@ -111,6 +111,7 @@ No images and no model files are stored in this repo. Images stay on Kaggle. Ima
 - Fix: `train.py` now reads every needed image once with 64 threads before training (page cache warm-up), so every epoch reads from memory. The benchmark now warms the cache first, then times 1 GPU, then 2 GPUs.
 - First training run (`kaggle kernels push -p kaggle/ --accelerator NvidiaTeslaT4`): GPU count 2 (Tesla T4 x2), 16 epochs, top-1 accuracy **0.8434** on `test.txt`, `train_minutes` 63.2.
 - Checkpoint dataset version 2 uploaded: `model.pt`, `metrics.json`, `train.txt`, `test.txt`. From now on `train.py` takes the retrain path.
+- Fair benchmark (kernel `fa23-bcs-085-bench2`, cache warmed first, same 128 images per step): 1 GPU 5.50 min per epoch, 2 GPUs 4.33 min per epoch, **speedup 1.27x**. Not 2x because the 4 CPU cores of the Kaggle machine decode the JPEGs and can feed only about 300 images/s, and `DataParallel` copies the model and the batch to both GPUs every step.
 - Windows note: `kaggle datasets version -p <folder>` failed on a path bug in the CLI upload cache. Running it from inside the folder with `-p .` works.
 
 ---
@@ -119,9 +120,9 @@ No images and no model files are stored in this repo. Images stay on Kaggle. Ima
 
 | Measure | Value |
 |---|---|
-| 1-GPU epoch time | |
-| 2-GPU epoch time | |
-| Speedup | |
+| 1-GPU epoch time | 5.50 min (214 images/s) |
+| 2-GPU epoch time | 4.33 min (272 images/s) |
+| Speedup | 1.27x |
 | First training: train_minutes | 63.2 min (16 epochs, ~3.95 min per epoch on 2 GPUs) |
 | First training: total Kaggle run time | 75.9 min script time (11.6 min image cache warm-up + 63.2 min training + 1.1 min test evaluation) |
 | First accuracy (top-1 on test.txt) | 0.8434 |
