@@ -1,0 +1,6 @@
+# Whitelist: send only what the image needs (small, fast build context; no lists, config or .git).
+*
+!app/app.py
+!app/requirements.txt
+!out/model.pt
+!out/metrics.json

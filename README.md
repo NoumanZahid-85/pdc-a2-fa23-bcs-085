@@ -46,8 +46,8 @@ CSC334 Parallel and Distributed Computing, Assignment-2, Fall 2026. Student: Nou
 | `train.txt`, `test.txt` | Output of `split.py` (70% / 20%), image IDs only | done |
 | `data/` | Data batches pushed for retraining (`batch_XX.csv`, columns `image_id,label`) | empty |
 | `kaggle/train.py`, `kaggle/kernel-metadata.json` | Kaggle training kernel (first run + retrain) | done |
-| `app/` | Flask app: `GET /accuracy`, `POST /predict` | todo |
-| `Dockerfile` | Serving image | todo |
+| `app/` | Flask app: `GET /accuracy`, `POST /predict` | done |
+| `Dockerfile` | Serving image | done |
 | `jenkins/build.sh` | Copy of the Jenkins "Execute shell" script | todo |
 
 No images and no model files are stored in this repo. Images stay on Kaggle. Image IDs look like `apple_pie/1005649`.
@@ -113,6 +113,15 @@ No images and no model files are stored in this repo. Images stay on Kaggle. Ima
 - Checkpoint dataset version 2 uploaded: `model.pt`, `metrics.json`, `train.txt`, `test.txt`. From now on `train.py` takes the retrain path.
 - Fair benchmark (kernel `fa23-bcs-085-bench2`, cache warmed first, same 128 images per step): 1 GPU 5.50 min per epoch, 2 GPUs 4.33 min per epoch, **speedup 1.27x**. Not 2x because the 4 CPU cores of the Kaggle machine decode the JPEGs and can feed only about 300 images/s, and `DataParallel` copies the model and the batch to both GPUs every step.
 - Windows note: `kaggle datasets version -p <folder>` failed on a path bug in the CLI upload cache. Running it from inside the folder with `-p .` works.
+
+### 2026-12-06: Web app and Docker image (Phase 6)
+
+- `app/app.py` (Flask, served by gunicorn on port 8000): loads `model.pt` once at startup. `GET /accuracy` returns `metrics.json` unchanged. `POST /predict` takes the multipart field `image` and returns `label` and `confidence` (softmax, 0 to 1). Missing or unreadable files get a 400 with a short error.
+- Same test transform as training (Resize 256, CenterCrop 224, ImageNet normalize).
+- `Dockerfile` layers, from least to most often changed: dependencies, app code, then `model.pt` + `metrics.json` last. A retrain only changes the last layer, so Jenkins rebuilds in seconds and pushes about 90 MB.
+- Smaller image: CPU-only torch wheel (no CUDA), no `.pyc` files, torch C++ headers removed in the same layer, `.dockerignore` sends only the 4 needed files.
+- Checks: image 375 MB compressed on Docker Hub, container uses about 460 MB RAM, ready 19 s after start. 200 random `test.txt` images sent to `/predict`: 0.830 correct vs 0.8434 reported (gap 1.3 points, limit 8).
+- Pushed `noumandockeruser65/fa23-bcs-085-food101:latest` and `:build-0` (same digest). Repo is public.
 
 ---
 
