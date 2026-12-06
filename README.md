@@ -132,6 +132,16 @@ No images and no model files are stored in this repo. Images stay on Kaggle. Ima
 - Checked from outside: `/accuracy` returns the 6 keys, `/predict` labels a sample image `apple_pie`, Jenkins answers on port 8080.
 - Small fix found here: gunicorn 27 logged an error because the `nobody` user has no home folder. The Dockerfile now sets `HOME=/tmp`, and the image was rebuilt and pushed (`latest` and `build-0`).
 
+### 2026-12-07: Jenkins job and end-to-end tests (Phases 8 and 9)
+
+- Freestyle job `fa23-bcs-085-food101`: Git SCM (`*/main`), GitHub hook trigger, Kaggle and Docker Hub tokens from Jenkins Credentials, the script in `jenkins/build.sh` as the Execute shell step. Anonymous read access is on.
+- The script was first tested on the VM with fake `kaggle`, `docker` and `curl` commands: no batch, deploy, app down, equal accuracy, lower accuracy, Kaggle error, wrong output. All behaved correctly.
+- Build #1 (manual, no batch): stops after step 1, SUCCESS.
+- Build #2 (webhook, `data/batch_00.csv`, 1,000 rows from `train.txt`): retrain 11.1 min on Kaggle, accuracy 0.8438 > 0.8434, `model deployed` as `build-2`. Whole build 14.0 min.
+- Build #3 (webhook, `data/batch_00b.csv`): retrain 10.2 min, accuracy 0.8450 > 0.8438, `model deployed` as `build-3`. Whole build 13.0 min.
+- After each deploy: new `:build-N` and `:latest` on Docker Hub, the container runs the new tag, `/accuracy` shows the new `model_version` and `trained_on_batch`, and `gpus` / `train_minutes` stay at 2 / 63.2.
+- Self-test batches are named `batch_00*`, never `batch_01` (reserved for the grader).
+
 ---
 
 ## Results (filled in later)
@@ -144,4 +154,4 @@ No images and no model files are stored in this repo. Images stay on Kaggle. Ima
 | First training: train_minutes | 63.2 min (16 epochs, ~3.95 min per epoch on 2 GPUs) |
 | First training: total Kaggle run time | 75.9 min script time (11.6 min image cache warm-up + 63.2 min training + 1.1 min test evaluation) |
 | First accuracy (top-1 on test.txt) | 0.8434 |
-| Retrain Kaggle run time | |
+| Retrain Kaggle run time | 10.2 to 11.1 min (5 epochs on 31,000 images + test evaluation) |
