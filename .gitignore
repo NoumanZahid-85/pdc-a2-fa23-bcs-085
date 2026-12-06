@@ -1,0 +1,11 @@
+*.pt
+*.pth
+out/
+kaggle_out/
+__pycache__/
+*.pyc
+.venv/
+.env
+kaggle.json
+config/docker-access-tokens.txt
+*token*
