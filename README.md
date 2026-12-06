@@ -16,7 +16,7 @@ CSC334 Parallel and Distributed Computing, Assignment-2, Fall 2026. Student: Nou
 | Registration Number | FA23-BCS-085 |
 | Web app URL | http://3.105.206.229:8000 |
 | GitHub Repo URL | https://github.com/NoumanZahid-85/pdc-a2-fa23-bcs-085 |
-| Jenkins Job URL | `http://3.105.206.229:8080/job/<job-name>/` (after Jenkins setup) |
+| Jenkins Job URL | http://3.105.206.229:8080/job/fa23-bcs-085-food101/ |
 | Docker Hub Image Name | `noumandockeruser65/fa23-bcs-085-food101` |
 
 ---
@@ -48,7 +48,7 @@ CSC334 Parallel and Distributed Computing, Assignment-2, Fall 2026. Student: Nou
 | `kaggle/train.py`, `kaggle/kernel-metadata.json` | Kaggle training kernel (first run + retrain) | done |
 | `app/` | Flask app: `GET /accuracy`, `POST /predict` | done |
 | `Dockerfile` | Serving image | done |
-| `jenkins/build.sh` | Copy of the Jenkins "Execute shell" script | todo |
+| `jenkins/build.sh` | Copy of the Jenkins "Execute shell" script | done |
 
 No images and no model files are stored in this repo. Images stay on Kaggle. Image IDs look like `apple_pie/1005649`.
 
