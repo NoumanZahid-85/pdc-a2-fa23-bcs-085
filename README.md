@@ -14,9 +14,9 @@ CSC334 Parallel and Distributed Computing, Assignment-2, Fall 2026. Student: Nou
 |---|---|
 | Full Name | Nouman Zahid |
 | Registration Number | FA23-BCS-085 |
-| Web app URL | `http://<elastic-ip>:8000` (after EC2 setup) |
+| Web app URL | http://3.105.206.229:8000 |
 | GitHub Repo URL | https://github.com/NoumanZahid-85/pdc-a2-fa23-bcs-085 |
-| Jenkins Job URL | `http://<elastic-ip>:8080/job/<job-name>/` (after Jenkins setup) |
+| Jenkins Job URL | `http://3.105.206.229:8080/job/<job-name>/` (after Jenkins setup) |
 | Docker Hub Image Name | `noumandockeruser65/fa23-bcs-085-food101` |
 
 ---
@@ -122,6 +122,15 @@ No images and no model files are stored in this repo. Images stay on Kaggle. Ima
 - Smaller image: CPU-only torch wheel (no CUDA), no `.pyc` files, torch C++ headers removed in the same layer, `.dockerignore` sends only the 4 needed files.
 - Checks: image 375 MB compressed on Docker Hub, container uses about 460 MB RAM, ready 19 s after start. 200 random `test.txt` images sent to `/predict`: 0.830 correct vs 0.8434 reported (gap 1.3 points, limit 8).
 - Pushed `noumandockeruser65/fa23-bcs-085-food101:latest` and `:build-0` (same digest). Repo is public.
+
+### 2026-12-06: AWS VM (Phase 7)
+
+- EC2 instance (2 vCPU, 7.6 GB RAM, Ubuntu 26.04, 30 GB gp3) with Elastic IP **3.105.206.229**, so the address never changes after a stop/start.
+- Security group: 22 (SSH, owner's IP only), 8080 (Jenkins, open for the GitHub webhook and read-only viewing), 8000 (web app, open).
+- One setup script: 4 GB swap, Docker, Java 21, Jenkins LTS, Kaggle CLI (own venv, on every user's PATH), `jenkins` user in the `docker` group.
+- App started with `docker run -d --restart always --name food101 -p 8000:8000 noumandockeruser65/fa23-bcs-085-food101:latest`. Jenkins and the container both start again by themselves after a VM restart.
+- Checked from outside: `/accuracy` returns the 6 keys, `/predict` labels a sample image `apple_pie`, Jenkins answers on port 8080.
+- Small fix found here: gunicorn 27 logged an error because the `nobody` user has no home folder. The Dockerfile now sets `HOME=/tmp`, and the image was rebuilt and pushed (`latest` and `build-0`).
 
 ---
 
