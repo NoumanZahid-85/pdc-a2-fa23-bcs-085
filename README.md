@@ -45,7 +45,7 @@ CSC334 Parallel and Distributed Computing, Assignment-2, Fall 2026. Student: Nou
 | `split.py` | Split script, copied unchanged from Appendix A | done |
 | `train.txt`, `test.txt` | Output of `split.py` (70% / 20%), image IDs only | done |
 | `data/` | Data batches pushed for retraining (`batch_XX.csv`, columns `image_id,label`) | empty |
-| `kaggle/train.py`, `kaggle/kernel-metadata.json` | Kaggle training kernel (first run + retrain) | todo |
+| `kaggle/train.py`, `kaggle/kernel-metadata.json` | Kaggle training kernel (first run + retrain) | done |
 | `app/` | Flask app: `GET /accuracy`, `POST /predict` | todo |
 | `Dockerfile` | Serving image | todo |
 | `jenkins/build.sh` | Copy of the Jenkins "Execute shell" script | todo |
@@ -86,12 +86,24 @@ No images and no model files are stored in this repo. Images stay on Kaggle. Ima
 - Added `.gitignore` (model files, outputs, credentials).
 - `train.txt` and `test.txt` stay in the repo root, where the split command (`... .`) writes them. They are not in `data/`, because `data/` only holds batches.
 - First commit made on branch `main`.
-- Public GitHub repo `pdc-a2-fa23-bcs-085`: pending (created on github.com, then pushed).
+- Public GitHub repo `pdc-a2-fa23-bcs-085` created on github.com, first commit pushed to `main`.
 
 ### 2026-12-06: Kaggle datasets (Phase 3)
 
 - Checkpoint dataset: first version holds only `train.txt` and `test.txt`. No `model.pt` yet, so `train.py` will do the first (full) training run.
 - Batch dataset: first version holds a `README.txt` placeholder. Jenkins uploads each new batch as a new version.
+
+### 2026-12-06: Training kernel (Phase 4)
+
+- `kaggle/train.py` handles both cases:
+  - No `model.pt` in the checkpoint dataset: first run. ImageNet-pretrained ResNet-50, all of `train.txt`, 16 epochs.
+  - `model.pt` present: retrain. 5 epochs on the batch CSV rows (class from the `label` column) + 30,000 random `train.txt` images, lower learning rate. `gpus` and `train_minutes` are copied from the first run.
+- Both cases evaluate top-1 accuracy on `test.txt` and write `model.pt` + `metrics.json` to `/kaggle/working/`.
+- Multi-GPU: `torch.nn.DataParallel` over both T4s, mixed precision (AMP). The GPU count is printed at the top of the log.
+- Dataset mounts are found by searching `/kaggle/input`, not hard-coded. Food-101's own `meta/train.txt` is ignored. Our split lists come from the checkpoint dataset.
+- Test transform (Resize 256, CenterCrop 224, ImageNet normalize) is the same one the web app uses.
+- `kaggle/kernel-metadata.json`: private script kernel `noumanzahid85/fa23-bcs-085-train`, GPU + internet on, sources = Food-101 + batch dataset + checkpoint dataset.
+- Checked with a local CPU dry run on fake data: first run, retrain, bad batch rows skipped, two batch files rejected.
 
 ---
 
