@@ -1,100 +1,128 @@
-# pdc-a2-fa23-bcs-085
+<div align="center">
 
-Food-101 image classifier. A ResNet-50 is trained on two GPUs on Kaggle, served from a Docker container on AWS EC2, and retrained and redeployed by Jenkins every time a new data batch is pushed to this repository.
+# Food-101 Classifier
 
-CSC334 Parallel and Distributed Computing, Assignment 2, Fall 2026. Nouman Zahid (FA23-BCS-085).
+**Multi-GPU training on Kaggle · Docker serving on AWS EC2 · automatic retraining with Jenkins**
+
+![Python](https://img.shields.io/badge/Python-3.11-1E3550?logo=python&logoColor=white)
+![PyTorch](https://img.shields.io/badge/PyTorch-ResNet--50-1E3550?logo=pytorch&logoColor=white)
+![Kaggle](https://img.shields.io/badge/Kaggle-2%C3%97%20T4%20GPU-1E3550?logo=kaggle&logoColor=white)
+![Docker](https://img.shields.io/badge/Docker-357%20MB-1E3550?logo=docker&logoColor=white)
+![Jenkins](https://img.shields.io/badge/Jenkins-CI%2FCD-1E3550?logo=jenkins&logoColor=white)
+![AWS](https://img.shields.io/badge/AWS-EC2-1E3550?logo=amazonwebservices&logoColor=white)
+
+[Web app](http://3.105.206.229:8000/accuracy) · [Jenkins job](http://3.105.206.229:8080/job/fa23-bcs-085-food101/) · [Docker Hub](https://hub.docker.com/r/noumandockeruser65/fa23-bcs-085-food101)
+
+CSC334 Parallel and Distributed Computing · Assignment 2 · Fall 2026
+
+</div>
+
+---
+
+## Overview
+
+A ResNet-50 classifies photos into the 101 Food-101 classes. It is trained on two GPUs on Kaggle and served by a Flask app in a Docker container on AWS EC2. When a new data batch is pushed to this repository, Jenkins retrains the model on Kaggle and deploys it, but only if it is more accurate than the one already running.
 
 | | |
 |---|---|
-| Web app | http://3.105.206.229:8000 |
-| Jenkins job | http://3.105.206.229:8080/job/fa23-bcs-085-food101/ |
-| Docker Hub image | [`noumandockeruser65/fa23-bcs-085-food101`](https://hub.docker.com/r/noumandockeruser65/fa23-bcs-085-food101) |
-| GitHub repo | https://github.com/NoumanZahid-85/pdc-a2-fa23-bcs-085 |
-
----
+| Accuracy (top-1, 20,200 test images) | **0.8434** first model → **0.8450** after two retrains |
+| Speedup, 1 GPU → 2 GPUs | **1.27x** (5.50 → 4.33 min per epoch) |
+| Retrain on Kaggle | about **10 min**, whole Jenkins build about **13 min** |
 
 ## Architecture
 
 ![Pipeline](docs/architecture.png)
 
-1. A batch file `data/batch_XX.csv` (columns `image_id,label`) is pushed to `main`.
-2. The GitHub webhook starts the Jenkins job on the EC2 VM.
-3. Jenkins uploads the batch as a new version of a private Kaggle dataset and starts the training kernel on 2 × T4 GPUs.
-4. The kernel retrains the saved model (5 epochs on the batch + 30,000 random `train.txt` images), tests it on `test.txt` and returns `model.pt` and `metrics.json`.
-5. Only if the new accuracy is higher than `GET /accuracy` of the running app: the image is built and pushed as `:latest` and `:build-N`.
-6. The container is replaced with the new image. Otherwise the build prints `model rejected` and the served model stays.
-7. Anyone can test the app: `GET /accuracy`, `POST /predict`.
+| Step | What happens |
+|:---:|---|
+| 1 | A batch file `data/batch_XX.csv` (`image_id,label`) is pushed to `main`. |
+| 2 | The GitHub webhook starts the Jenkins job on the EC2 VM. |
+| 3 | Jenkins uploads the batch to a private Kaggle dataset and starts the training kernel on 2 × T4 GPUs. |
+| 4 | The kernel retrains the saved model (5 epochs on the batch + 30,000 random `train.txt` images) and returns `model.pt` and `metrics.json`. |
+| 5 | If the new accuracy beats `GET /accuracy` of the running app, the image is pushed as `:latest` and `:build-N`. |
+| 6 | The container is replaced with the new image. Otherwise the build prints `model rejected` and nothing changes. |
+| 7 | Anyone can test the app with `GET /accuracy` and `POST /predict`. |
 
----
+## Try it
+
+```bash
+curl http://3.105.206.229:8000/accuracy
+curl -F "image=@pizza.jpg" http://3.105.206.229:8000/predict
+```
+
+```text
+{"accuracy": 0.845, "model_version": "build-3", "trained_on_batch": "batch_00b", "gpus": 2, "train_minutes": 63.2, "student_id": "FA23-BCS-085"}
+{"label": "pizza", "confidence": 0.9059}
+```
 
 ## Results
 
-| Measure | Value |
-|---|---|
-| First training: 16 epochs on 70,700 images (`train_minutes`) | 63.2 min |
-| First training: whole Kaggle run (image cache + training + test) | 75.9 min |
-| First model, top-1 accuracy on 20,200 `test.txt` images | **0.8434** |
-| Retrain on Kaggle: 5 epochs on 31,000 images, whole run | 10.2 to 11.1 min |
-| Whole Jenkins build, push to deployed container | 13 to 14 min |
-| One epoch on 1 GPU / on 2 GPUs (DataParallel, 128 images per step) | 5.50 min / 4.33 min |
-| Speedup, 1 GPU to 2 GPUs | **1.27x** |
+| Measurement (Kaggle, GPU T4 x2) | Time |
+|---|---:|
+| First training, 16 epochs on 70,700 images (`train_minutes`) | 63.2 min |
+| First training, whole Kaggle run | 75.9 min |
+| Retrain, 5 epochs on 31,000 images, whole Kaggle run | 10.2 min |
+| One epoch on 1 GPU | 5.50 min |
+| One epoch on 2 GPUs (DataParallel) | 4.33 min |
 
-Two GPUs gave 1.27x, not 2x. The Kaggle machine has 4 CPU cores, and they decode the JPEGs for both GPUs, which caps input at about 300 images per second. DataParallel also copies the model and splits the batch on every step.
+Two GPUs gave 1.27x, not 2x. The 4 CPU cores of the Kaggle machine decode the JPEGs for both GPUs and cap the input at about 300 images per second, and DataParallel copies the model and splits every batch.
 
-**End-to-end tests (all through the GitHub webhook)**
+**End-to-end tests** (all started by the GitHub webhook):
 
 | Build | Pushed | Result |
-|---|---|---|
-| #1 | no batch | stops after step 1, SUCCESS |
-| #2 | `data/batch_00.csv` | 0.8438 > 0.8434, `model deployed` as `build-2` |
-| #3 | `data/batch_00b.csv` | 0.8450 > 0.8438, `model deployed` as `build-3` |
+|:---:|---|---|
+| #1 | no batch | stops after step 1 |
+| #2 | `data/batch_00.csv` | 0.8438 > 0.8434 → deployed as `build-2` |
+| #3 | `data/batch_00b.csv` | 0.8450 > 0.8438 → deployed as `build-3` |
 
-The reject path (`model rejected`) and the error paths were tested on the VM with fake `kaggle`, `docker` and `curl` commands (7 cases). Self-test batches are named `batch_00*`; `batch_01` is left for the grader.
-
----
+The reject and error paths were tested with fake `kaggle`, `docker` and `curl` commands on the VM (7 cases).
 
 ## Screenshots
 
 | | |
-|---|---|
-| ![First training](docs/first_run_log.png) First training: GPU count 2, 16 epochs, accuracy 0.8434 | ![Benchmark](docs/bench_log.png) Benchmark: one epoch on 1 GPU, then on 2 GPUs |
-| ![Retrain](docs/retrain_log.png) Retrain of build #3 on Kaggle | ![Jenkins console](docs/jenkins_console.png) End of the build #3 console: `model deployed` |
-| ![Jenkins SCM](docs/jenkins_scm.png) Jenkins job: Git SCM, branch `*/main` | ![Jenkins shell](docs/jenkins_shell.png) Jenkins job: Execute shell step |
-| ![Docker Hub](docs/dockerhub_tags.png) Docker Hub tags: `latest`, `build-3`, `build-2`, `build-0` | ![App](docs/app_curl.png) `GET /accuracy` and `POST /predict` from a PC |
+|:---:|:---:|
+| ![First training](docs/first_run_log.png) | ![Benchmark](docs/bench_log.png) |
+| First training: 2 GPUs, 16 epochs, accuracy 0.8434 | Benchmark: one epoch on 1 GPU, then 2 GPUs |
+| ![Retrain](docs/retrain_log.png) | ![Jenkins console](docs/jenkins_console.png) |
+| Retrain of build #3 on Kaggle | End of the build #3 console in Jenkins |
+| ![Jenkins SCM](docs/jenkins_scm.png) | ![Jenkins shell](docs/jenkins_shell.png) |
+| Jenkins: Git SCM, branch `*/main` | Jenkins: Execute shell build step |
+| ![Docker Hub](docs/dockerhub_tags.png) | ![App](docs/app_curl.png) |
+| Docker Hub tags | `/accuracy` and `/predict` from a PC |
 
----
+## How it is built
+
+| Part | Details |
+|---|---|
+| **Training** · `kaggle/train.py` | ImageNet-pretrained ResNet-50, `DataParallel` over both T4s, mixed precision. Images are read into memory once before training, so epochs do not wait on the slow Kaggle disk. First run: 16 epochs on all of `train.txt`. Retrain: starts from the saved model. |
+| **Web app** · `app/app.py` | Flask + gunicorn on port 8000. Loads the model once. Same test transform as training. |
+| **Docker image** · `Dockerfile` | Layers from least to most often changed, so a retrain rebuilds and pushes only the model layer (about 90 MB). CPU-only PyTorch, runs as `nobody`. |
+| **Jenkins** · `jenkins/build.sh` | Freestyle job, Git SCM + GitHub hook trigger. Tokens come from Jenkins Credentials. Anonymous read access is on. |
+| **Infrastructure** | One EC2 VM (2 vCPU, 8 GB, Elastic IP) runs Jenkins and the app. Private Kaggle datasets hold the batch and the model checkpoint. |
 
 ## Repository layout
 
-| Path | Purpose |
-|---|---|
-| `config/FA23-BCS-085.json`, `split.py` | Personal split config and the split script from Appendix A |
-| `train.txt`, `test.txt` | Output of `split.py`: 70,700 / 20,200 image IDs (e.g. `apple_pie/1005649`) |
-| `data/` | Pushed batches `batch_XX.csv` (`image_id,label`) |
-| `kaggle/train.py`, `kaggle/kernel-metadata.json` | Training kernel: first run when no `model.pt` exists, retrain otherwise |
-| `bench/` | One-off kernel: one epoch on 1 GPU vs 2 GPUs |
-| `app/` | Flask app served by gunicorn on port 8000 |
-| `Dockerfile` | Serving image |
-| `jenkins/build.sh` | Copy of the Jenkins "Execute shell" script |
-| `docs/` | Architecture diagram and screenshots |
+```
+config/FA23-BCS-085.json   personal split config
+split.py                   split script (Appendix A)
+train.txt, test.txt        70,700 / 20,200 image IDs
+data/                      pushed batches, batch_XX.csv
+kaggle/                    training kernel + kernel-metadata.json
+bench/                     1-GPU vs 2-GPU benchmark kernel
+app/                       Flask app + requirements
+Dockerfile                 serving image
+jenkins/build.sh           Jenkins "Execute shell" script
+docs/                      diagram and screenshots
+```
 
-No images or model files are stored here. Images stay on Kaggle; the model lives in the private checkpoint dataset and in the Docker image.
+Images and model files are not stored in git. Images stay on Kaggle; the model lives in the private checkpoint dataset and inside the Docker image.
 
 ---
 
-## Components
+<div align="center">
 
-**Training (`kaggle/train.py`).** ImageNet-pretrained ResNet-50, `torch.nn.DataParallel` over both T4s, mixed precision, cosine learning rate. Before training, every needed image is read once with 64 threads, so epochs read from memory and not from the slow Kaggle mount. Writes `model.pt` and `metrics.json` (`accuracy`, `model_version`, `trained_on_batch`, `gpus`, `train_minutes`, `student_id`). A retrain keeps `gpus` and `train_minutes` of the first run.
+**Nouman Zahid** · FA23-BCS-085 · COMSATS University Islamabad
 
-**Web app (`app/app.py`).** Loads the model once. `GET /accuracy` returns `metrics.json`. `POST /predict` takes the form field `image` and returns `label` and `confidence`. Uses the same test transform as training. On 200 random test images the live app scored 0.815 against the reported 0.8438.
+Built for CSC334 Parallel and Distributed Computing, Fall 2026, instructor Qasim Malik.
 
-```
-curl http://3.105.206.229:8000/accuracy
-curl -F "image=@apple_pie.jpg" http://3.105.206.229:8000/predict
-```
-
-**Docker image.** Layers go from least to most often changed: dependencies, app code, then `model.pt` + `metrics.json`. A retrain rebuilds and pushes only the last layer (about 90 MB). CPU-only PyTorch, no `.pyc` files, torch headers removed, runs as `nobody`. 357 MB compressed.
-
-**Jenkins (`jenkins/build.sh`).** Freestyle job with Git SCM and the GitHub hook trigger. The Kaggle token and Docker Hub login come from Jenkins Credentials. Steps: find a new batch in the last commit, upload it, push the Kaggle kernel, wait for it (40 min timeout), download the output, compare accuracy, deploy or reject. Anonymous read access is on, so the job and its logs are public.
-
-**Infrastructure.** One EC2 VM (2 vCPU, 8 GB RAM, Ubuntu, Elastic IP 3.105.206.229) runs Jenkins (port 8080) and the app container (port 8000, `--restart always`). Kaggle resources: source dataset `dansbecker/food-101`, private datasets `noumanzahid85/fa23-bcs-085-batch` and `noumanzahid85/fa23-bcs-085-checkpoint`, private kernel `noumanzahid85/fa23-bcs-085-train`.
+</div>
